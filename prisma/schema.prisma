@@ -115,8 +115,7 @@ model ArticleCategory {
   id Int @id @default(autoincrement())
   nameEn String @db.VarChar(250)
   nameAr String @db.VarChar(250)
-  descriptionEn String @db.Text
-  descriptionAr String @db.Text
+  imageUrl String @db.VarChar(2048)
   createdOn DateTime @default(now()) @db.Timestamptz(3)
   articles Article[]
   @@index([createdOn, id])

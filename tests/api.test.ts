@@ -7,7 +7,7 @@ import { memoryDatabase, authenticatedApp } from "./fixtures.js";
 
 const content = { title: "A useful idea", titleAr: "فكرة مفيدة", description: "<p>A <strong>formatted</strong> description.</p>", descriptionAr: "<p>وصف منسق</p>", imageUrl: "https://example.com/cover.jpg", youtubeUrl: "https://www.youtube.com/watch?v=example", publishedOn: "2026-10-14T12:00:00.000Z" };
 const contact = { firstName: "Sara", firstNameAr: "سارة", lastName: "Ali", lastNameAr: "علي", description: "Please get in touch.", descriptionAr: "يرجى التواصل", email: "sara@example.com", phoneNumber: "+20 100 123 4567", createdOn: "2026-10-14T12:00:00.000Z" };
-const articleCategory = { nameEn: "Innovation", nameAr: "ابتكار", descriptionEn: "<p>Tech innovations</p>", descriptionAr: "<p>ابتكارات تقنية</p>", createdOn: "2026-10-14T12:00:00.000Z" };
+const articleCategory = { nameEn: "Innovation", nameAr: "ابتكار", imageUrl: "https://example.com/category.jpg", createdOn: "2026-10-14T12:00:00.000Z" };
 const article = { titleEn: "The Future of AI", titleAr: "مستقبل الذكاء الاصطناعي", descriptionEn: "<p>An article about AI</p>", descriptionAr: "<p>مقال عن الذكاء الاصطناعي</p>", imageUrls: ["https://example.com/ai.jpg"], publishedOn: "2026-10-14T12:00:00.000Z" };
 const award = { titleEn: "Excellence 2026", titleAr: "التميز 2026", descriptionEn: "<p>Annual excellence award</p>", descriptionAr: "<p>جائزة التميز السنوية</p>", imageUrls: ["https://example.com/trophy.jpg"], publishedOn: "2026-10-14T12:00:00.000Z" };
 
@@ -39,15 +39,30 @@ for (const resource of resources) {
     assert.equal(list.body.data[0].id, id);
     await agent.get(`${path}/${id}`).expect(200);
 
-    const descField = resource.model === "articleCategory" || resource.model === "article" || resource.model === "award" ? "descriptionEn" : "description";
-    await agent.put(`${path}/${id}`).send({ [descField]: "Incomplete" }).expect(400);
+    const editableField = resource.model === "articleCategory"
+      ? "imageUrl"
+      : resource.model === "article" || resource.model === "award"
+      ? "descriptionEn"
+      : "description";
+    const invalidValue = editableField === "imageUrl" ? "not-a-url" : "Incomplete";
+    await agent.put(`${path}/${id}`).send({ [editableField]: invalidValue }).expect(400);
 
-    const replacement: Record<string, any> = { ...data, [descField]: resource.model === "contact" ? "New message" : "<p>New description</p>" };
+    const validNewValue = editableField === "imageUrl"
+      ? "https://example.com/updated.jpg"
+      : resource.model === "contact"
+      ? "New message"
+      : "<p>New description</p>";
+    const replacement: Record<string, any> = { ...data, [editableField]: validNewValue };
     const put = await agent.put(`${path}/${id}`).send(replacement).expect(200);
-    assert.equal(put.body[descField], replacement[descField]);
+    assert.equal(put.body[editableField], replacement[editableField]);
 
-    const patch = await agent.patch(`${path}/${id}`).send({ [descField]: resource.model === "contact" ? "Patched message" : "<p>Patched description</p>" }).expect(200);
-    assert.equal(patch.body[descField], resource.model === "contact" ? "Patched message" : "<p>Patched description</p>");
+    const patchedValue = editableField === "imageUrl"
+      ? "https://example.com/patched.jpg"
+      : resource.model === "contact"
+      ? "Patched message"
+      : "<p>Patched description</p>";
+    const patch = await agent.patch(`${path}/${id}`).send({ [editableField]: patchedValue }).expect(200);
+    assert.equal(patch.body[editableField], patchedValue);
 
     const identityField = resource.model === "contact" ? "email" : resource.model === "articleCategory" ? "nameEn" : resource.model === "article" || resource.model === "award" ? "titleEn" : "title";
     assert.equal(patch.body[identityField], data[identityField]);
@@ -57,7 +72,7 @@ for (const resource of resources) {
     await agent.patch(`${path}/${id}`).send({ id: 42 }).expect(400);
     await agent.delete(`${path}/${id}`).expect(204);
     await agent.get(`${path}/${id}`).expect(404);
-    await agent.patch(`${path}/${id}`).send({ [descField]: "Missing" }).expect(404);
+    await agent.patch(`${path}/${id}`).send({ [editableField]: editableField === "imageUrl" ? "https://example.com/missing.jpg" : "Missing" }).expect(404);
     await agent.delete(`${path}/${id}`).expect(404);
   });
 }

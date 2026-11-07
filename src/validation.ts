@@ -83,8 +83,7 @@ export const contactFields = {
 export const articleCategoryFields = {
   nameEn: text(250),
   nameAr: text(250),
-  descriptionEn: richDescription,
-  descriptionAr: richDescription,
+  imageUrl: url,
   createdOn: date,
 };
 

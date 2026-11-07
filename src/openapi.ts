@@ -24,8 +24,7 @@ const contact = {
 const articleCategory = {
   nameEn: string(250),
   nameAr: string(250),
-  descriptionEn: { ...string(100000), description: "Sanitized Quill HTML" },
-  descriptionAr: { ...string(100000), description: "Sanitized Quill HTML" },
+  imageUrl: { ...string(2048), format: "uri" },
   createdOn: { type: "string", format: "date-time" },
 };
 const article = {

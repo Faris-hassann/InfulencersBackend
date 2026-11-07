@@ -30,7 +30,7 @@ function getAllowedSort(model: string): string[] {
 
 function getSearchFields(model: string): string[] {
   if (model === "contact") return ["firstName", "firstNameAr", "lastName", "lastNameAr", "email", "description", "descriptionAr", "phoneNumber"];
-  if (model === "articleCategory") return ["nameEn", "nameAr", "descriptionEn", "descriptionAr"];
+  if (model === "articleCategory") return ["nameEn", "nameAr"];
   if (model === "article" || model === "award") return ["titleEn", "titleAr", "descriptionEn", "descriptionAr"];
   return ["title", "titleAr", "description", "descriptionAr"];
 }
