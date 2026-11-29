@@ -21,7 +21,7 @@ export interface Delegate {
 export type Database = Record<(typeof resources)[number]["model"], Delegate> & AuthDatabase & { $queryRawUnsafe(query: string): Promise<unknown> };
 
 function getAllowedSort(model: string): string[] {
-  if (model === "contact") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
+  if (model === "contact" || model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
   if (model === "articleCategory") return ["id", "nameEn", "nameAr", "createdOn"];
   if (model === "article") return ["id", "titleEn", "titleAr", "publishedOn", "articleCategoryId"];
   if (model === "award") return ["id", "titleEn", "titleAr", "publishedOn"];
@@ -29,7 +29,7 @@ function getAllowedSort(model: string): string[] {
 }
 
 function getSearchFields(model: string): string[] {
-  if (model === "contact") return ["firstName", "firstNameAr", "lastName", "lastNameAr", "email", "description", "descriptionAr", "phoneNumber"];
+  if (model === "contact" || model === "joinPlanet") return ["firstName", "firstNameAr", "lastName", "lastNameAr", "email", "description", "descriptionAr", "phoneNumber"];
   if (model === "articleCategory") return ["nameEn", "nameAr"];
   if (model === "article" || model === "award") return ["titleEn", "titleAr", "descriptionEn", "descriptionAr"];
   return ["title", "titleAr", "description", "descriptionAr"];
@@ -88,8 +88,9 @@ export function createApp(db: Database) {
     const allowed = getAllowedSort(resource.model);
     const searchFields = getSearchFields(resource.model);
 
-    // Contacts list is private to admin; public content lists are accessible to all visitors
-    const listGuards: RequestHandler[] = resource.model === "contact" ? adminGuard : [];
+    const isInquiry = resource.model === "contact" || resource.model === "joinPlanet";
+    // Contacts and Join our Planet lists are private to admin; public content lists are accessible to all visitors
+    const listGuards: RequestHandler[] = isInquiry ? adminGuard : [];
     app.get(route, ...listGuards, async (req: Request, res: Response) => {
       const { page, pageSize, search, sortBy, order, filter } = querySchema.parse(req.query);
       const sort = sortBy ?? resource.date;
@@ -122,16 +123,16 @@ export function createApp(db: Database) {
       res.json({ data, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
     });
 
-    // POST /api/contacts is public (website contact inquiry form); other creations require admin
-    const createGuards: RequestHandler[] = resource.model === "contact" ? [] : adminGuard;
+    // POST /api/contacts and /api/join-planet are public (website forms); other creations require admin
+    const createGuards: RequestHandler[] = isInquiry ? [] : adminGuard;
     app.post(route, ...createGuards, async (req: Request, res: Response) => {
       const data = bodySchema(resource.model, "POST").parse(req.body);
       const record = await delegate.create({ data });
       res.status(201).location(`${route}/${record.id}`).json(record);
     });
 
-    // Single item view: contacts require admin; content items are public
-    const itemGuards: RequestHandler[] = resource.model === "contact" ? adminGuard : [];
+    // Single item view: contacts & join-planet require admin; content items are public
+    const itemGuards: RequestHandler[] = isInquiry ? adminGuard : [];
     app.get(`${route}/:id`, ...itemGuards, async (req: Request, res: Response) => {
       const id = idSchema.parse(req.params.id);
       const findArgs: any = { where: { id } };

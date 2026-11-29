@@ -46,7 +46,7 @@ const award = {
 };
 
 function getPropertiesForModel(model: string): Record<string, unknown> {
-  if (model === "contact") return contact;
+  if (model === "contact" || model === "joinPlanet") return contact;
   if (model === "articleCategory") return articleCategory;
   if (model === "article") return article;
   if (model === "award") return award;
@@ -54,7 +54,7 @@ function getPropertiesForModel(model: string): Record<string, unknown> {
 }
 
 function getSortEnumForModel(model: string): string[] {
-  if (model === "contact") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
+  if (model === "contact" || model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
   if (model === "articleCategory") return ["id", "nameEn", "nameAr", "createdOn"];
   if (model === "article") return ["id", "titleEn", "titleAr", "publishedOn", "articleCategoryId"];
   if (model === "award") return ["id", "titleEn", "titleAr", "publishedOn"];

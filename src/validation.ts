@@ -110,7 +110,7 @@ export const awardFields = {
 };
 
 export function getFieldsForModel(model: string): Record<string, z.ZodTypeAny> {
-  if (model === "contact") return contactFields;
+  if (model === "contact" || model === "joinPlanet") return contactFields;
   if (model === "articleCategory") return articleCategoryFields;
   if (model === "article") return articleFields;
   if (model === "award") return awardFields;
@@ -127,7 +127,7 @@ export function bodySchema(modelOrContact: string | boolean, method: "POST" | "P
   }
 
   if (method === "POST") {
-    if (model === "contact" || model === "articleCategory") {
+    if (model === "contact" || model === "joinPlanet" || model === "articleCategory") {
       return z.strictObject({ ...fields, createdOn: date.optional() });
     }
     if (model === "article" || model === "award") {
