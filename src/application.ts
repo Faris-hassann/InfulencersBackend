@@ -8,6 +8,7 @@ import { resources } from "./resources.js";
 import { bodySchema, idSchema, querySchema } from "./validation.js";
 import { openapi } from "./openapi.js";
 import { createAuth, type AuthDatabase } from "./auth.js";
+import { affectsSite, requestSiteRebuild } from "./site-rebuild.js";
 
 // Small adapter interface keeps the HTTP contract independently testable.
 export interface Delegate {
@@ -89,6 +90,8 @@ export function createApp(db: Database) {
     const searchFields = getSearchFields(resource.model);
 
     const isInquiry = resource.model === "contact" || resource.model === "joinPlanet";
+    // Article/news changes need a website rebuild so their static pages exist.
+    const rebuildSite = (action: string) => affectsSite(resource.model) ? requestSiteRebuild(`${action} ${resource.slug}`) : Promise.resolve();
     // Contacts and Join our Planet lists are private to admin; public content lists are accessible to all visitors
     const listGuards: RequestHandler[] = isInquiry ? adminGuard : [];
     app.get(route, ...listGuards, async (req: Request, res: Response) => {
@@ -128,6 +131,7 @@ export function createApp(db: Database) {
     app.post(route, ...createGuards, async (req: Request, res: Response) => {
       const data = bodySchema(resource.model, "POST").parse(req.body);
       const record = await delegate.create({ data });
+      await rebuildSite("create");
       res.status(201).location(`${route}/${record.id}`).json(record);
     });
 
@@ -152,12 +156,15 @@ export function createApp(db: Database) {
         if (resource.model === "article") {
           updateArgs.include = { articleCategory: true };
         }
-        res.json(await delegate.update(updateArgs));
+        const record = await delegate.update(updateArgs);
+        await rebuildSite("update");
+        res.json(record);
       });
     }
 
     app.delete(`${route}/:id`, ...adminGuard, async (req: Request, res: Response) => {
       await delegate.delete({ where: { id: idSchema.parse(req.params.id) } });
+      await rebuildSite("delete");
       res.status(204).end();
     });
   }
