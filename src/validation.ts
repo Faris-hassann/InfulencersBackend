@@ -80,6 +80,15 @@ export const contactFields = {
   createdOn: date,
 };
 
+// "source" records which website form a request came from, e.g. "Stardom Hub".
+export const joinPlanetFields = { ...contactFields, source: optionalText(80) };
+
+export const subscriberFields = {
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  language: z.enum(["en", "ar"]),
+  createdOn: date,
+};
+
 export const articleCategoryFields = {
   nameEn: text(250),
   nameAr: text(250),
@@ -110,7 +119,9 @@ export const awardFields = {
 };
 
 export function getFieldsForModel(model: string): Record<string, z.ZodTypeAny> {
-  if (model === "contact" || model === "joinPlanet") return contactFields;
+  if (model === "contact") return contactFields;
+  if (model === "joinPlanet") return joinPlanetFields;
+  if (model === "subscriber") return subscriberFields;
   if (model === "articleCategory") return articleCategoryFields;
   if (model === "article") return articleFields;
   if (model === "award") return awardFields;
@@ -127,7 +138,7 @@ export function bodySchema(modelOrContact: string | boolean, method: "POST" | "P
   }
 
   if (method === "POST") {
-    if (model === "contact" || model === "joinPlanet" || model === "articleCategory") {
+    if (model === "contact" || model === "joinPlanet" || model === "subscriber" || model === "articleCategory") {
       return z.strictObject({ ...fields, createdOn: date.optional() });
     }
     if (model === "article" || model === "award") {

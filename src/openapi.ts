@@ -21,6 +21,15 @@ const contact = {
   phoneNumber: string(32),
   createdOn: { type: "string", format: "date-time" },
 };
+const joinPlanet = {
+  ...contact,
+  source: { type: "string", maxLength: 80, nullable: true, description: "Website form the request came from" },
+};
+const subscriber = {
+  email: { type: "string", format: "email", maxLength: 254 },
+  language: { type: "string", enum: ["en", "ar"] },
+  createdOn: { type: "string", format: "date-time" },
+};
 const articleCategory = {
   nameEn: string(250),
   nameAr: string(250),
@@ -46,7 +55,9 @@ const award = {
 };
 
 function getPropertiesForModel(model: string): Record<string, unknown> {
-  if (model === "contact" || model === "joinPlanet") return contact;
+  if (model === "contact") return contact;
+  if (model === "joinPlanet") return joinPlanet;
+  if (model === "subscriber") return subscriber;
   if (model === "articleCategory") return articleCategory;
   if (model === "article") return article;
   if (model === "award") return award;
@@ -54,7 +65,9 @@ function getPropertiesForModel(model: string): Record<string, unknown> {
 }
 
 function getSortEnumForModel(model: string): string[] {
-  if (model === "contact" || model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
+  if (model === "contact") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
+  if (model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "source", "createdOn"];
+  if (model === "subscriber") return ["id", "email", "language", "createdOn"];
   if (model === "articleCategory") return ["id", "nameEn", "nameAr", "createdOn"];
   if (model === "article") return ["id", "titleEn", "titleAr", "publishedOn", "articleCategoryId"];
   if (model === "award") return ["id", "titleEn", "titleAr", "publishedOn"];
@@ -70,7 +83,7 @@ const paths: Record<string, unknown> = {};
 for (const resource of resources) {
   const properties = getPropertiesForModel(resource.model);
   const requiredKeys = Object.keys(properties).filter(key => {
-    if (["titleAr", "descriptionAr", "firstNameAr", "lastNameAr", "youtubeUrl", "articleCategoryId", "imageUrls"].includes(key)) return false;
+    if (["titleAr", "descriptionAr", "firstNameAr", "lastNameAr", "source", "youtubeUrl", "articleCategoryId", "imageUrls"].includes(key)) return false;
     return true;
   });
   schemas[resource.schema] = { type: "object", required: ["id", ...requiredKeys], properties: { id: { type: "integer", readOnly: true }, ...properties } };
@@ -112,7 +125,7 @@ for (const resource of resources) {
         ...errors,
       },
     },
-    post: { tags: [resource.name], summary: `Create ${resource.schema}`, requestBody: body(`${resource.schema}Create`), responses: { 201: itemResponse, ...errors } },
+    post: { tags: [resource.name], summary: `Create ${resource.schema}`, requestBody: body(`${resource.schema}Create`), responses: { 201: resource.model === "subscriber" ? { description: "Subscribed", content: json({ type: "object", properties: { message: { type: "string" } } }) } : itemResponse, ...errors } },
   };
   paths[`/api/${resource.slug}/{id}`] = {
     parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }],

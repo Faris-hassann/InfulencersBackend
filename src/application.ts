@@ -22,7 +22,9 @@ export interface Delegate {
 export type Database = Record<(typeof resources)[number]["model"], Delegate> & AuthDatabase & { $queryRawUnsafe(query: string): Promise<unknown> };
 
 function getAllowedSort(model: string): string[] {
-  if (model === "contact" || model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
+  if (model === "contact") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
+  if (model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "source", "createdOn"];
+  if (model === "subscriber") return ["id", "email", "language", "createdOn"];
   if (model === "articleCategory") return ["id", "nameEn", "nameAr", "createdOn"];
   if (model === "article") return ["id", "titleEn", "titleAr", "publishedOn", "articleCategoryId"];
   if (model === "award") return ["id", "titleEn", "titleAr", "publishedOn"];
@@ -30,7 +32,9 @@ function getAllowedSort(model: string): string[] {
 }
 
 function getSearchFields(model: string): string[] {
-  if (model === "contact" || model === "joinPlanet") return ["firstName", "firstNameAr", "lastName", "lastNameAr", "email", "description", "descriptionAr", "phoneNumber"];
+  if (model === "contact") return ["firstName", "firstNameAr", "lastName", "lastNameAr", "email", "description", "descriptionAr", "phoneNumber"];
+  if (model === "joinPlanet") return ["firstName", "firstNameAr", "lastName", "lastNameAr", "email", "description", "descriptionAr", "phoneNumber", "source"];
+  if (model === "subscriber") return ["email"];
   if (model === "articleCategory") return ["nameEn", "nameAr"];
   if (model === "article" || model === "award") return ["titleEn", "titleAr", "descriptionEn", "descriptionAr"];
   return ["title", "titleAr", "description", "descriptionAr"];
@@ -89,10 +93,10 @@ export function createApp(db: Database) {
     const allowed = getAllowedSort(resource.model);
     const searchFields = getSearchFields(resource.model);
 
-    const isInquiry = resource.model === "contact" || resource.model === "joinPlanet";
+    const isInquiry = ["contact", "joinPlanet", "subscriber"].includes(resource.model);
     // Article/news changes need a website rebuild so their static pages exist.
     const rebuildSite = (action: string) => affectsSite(resource.model) ? requestSiteRebuild(`${action} ${resource.slug}`) : Promise.resolve();
-    // Contacts and Join our Planet lists are private to admin; public content lists are accessible to all visitors
+    // Contacts, Join our Planet and subscriber lists are private to admin; public content lists are accessible to all visitors
     const listGuards: RequestHandler[] = isInquiry ? adminGuard : [];
     app.get(route, ...listGuards, async (req: Request, res: Response) => {
       const { page, pageSize, search, sortBy, order, filter } = querySchema.parse(req.query);
@@ -126,16 +130,24 @@ export function createApp(db: Database) {
       res.json({ data, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
     });
 
-    // POST /api/contacts and /api/join-planet are public (website forms); other creations require admin
+    // POST /api/contacts, /api/join-planet and /api/subscribers are public (website forms); other creations require admin
     const createGuards: RequestHandler[] = isInquiry ? [] : adminGuard;
     app.post(route, ...createGuards, async (req: Request, res: Response) => {
       const data = bodySchema(resource.model, "POST").parse(req.body);
+      if (resource.model === "subscriber") {
+        // Public form: answer the same way whether or not the address is already
+        // on the list, so the endpoint cannot be used to look up subscribers.
+        try { await delegate.create({ data }); }
+        catch (error) { if ((error as { code?: string }).code !== "P2002") throw error; }
+        res.status(201).json({ message: "Subscribed" });
+        return;
+      }
       const record = await delegate.create({ data });
       await rebuildSite("create");
       res.status(201).location(`${route}/${record.id}`).json(record);
     });
 
-    // Single item view: contacts & join-planet require admin; content items are public
+    // Single item view: contacts, join-planet & subscribers require admin; content items are public
     const itemGuards: RequestHandler[] = isInquiry ? adminGuard : [];
     app.get(`${route}/:id`, ...itemGuards, async (req: Request, res: Response) => {
       const id = idSchema.parse(req.params.id);

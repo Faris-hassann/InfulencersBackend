@@ -9,4 +9,5 @@ export const resources = [
   { slug: "article-categories", model: "articleCategory", name: "Article Categories", schema: "ArticleCategory", date: "createdOn" },
   { slug: "contacts", model: "contact", name: "Contact Us", schema: "Contact", date: "createdOn" },
   { slug: "join-planet", model: "joinPlanet", name: "Join our Planet", schema: "JoinPlanet", date: "createdOn" },
+  { slug: "subscribers", model: "subscriber", name: "Newsletter Subscribers", schema: "Subscriber", date: "createdOn" },
 ] as const;

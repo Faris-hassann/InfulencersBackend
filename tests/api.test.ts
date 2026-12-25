@@ -13,6 +13,7 @@ const award = { titleEn: "Excellence 2026", titleAr: "التميز 2026", descri
 
 function sampleForResource(slug: string) {
   if (slug === "contacts") return contact;
+  if (slug === "join-planet") return { ...contact, source: "Stardom Hub" };
   if (slug === "article-categories") return articleCategory;
   if (slug === "articles") return article;
   if (slug === "awards") return award;
@@ -26,7 +27,8 @@ test("named Helmet middleware preserves the full security header set", async () 
   assert.equal(response.headers["x-powered-by"], undefined);
 });
 
-for (const resource of resources) {
+for (const resource of resources.filter(item => item.model !== "subscriber")) {
+  const isPerson = resource.model === "contact" || resource.model === "joinPlanet";
   test(`${resource.name}: create, list, view, PUT, PATCH, delete`, async () => {
     const { agent } = await authenticatedApp();
     const path = `/api/${resource.slug}`;
@@ -49,7 +51,7 @@ for (const resource of resources) {
 
     const validNewValue = editableField === "imageUrl"
       ? "https://example.com/updated.jpg"
-      : resource.model === "contact"
+      : isPerson
       ? "New message"
       : "<p>New description</p>";
     const replacement: Record<string, any> = { ...data, [editableField]: validNewValue };
@@ -58,13 +60,13 @@ for (const resource of resources) {
 
     const patchedValue = editableField === "imageUrl"
       ? "https://example.com/patched.jpg"
-      : resource.model === "contact"
+      : isPerson
       ? "Patched message"
       : "<p>Patched description</p>";
     const patch = await agent.patch(`${path}/${id}`).send({ [editableField]: patchedValue }).expect(200);
     assert.equal(patch.body[editableField], patchedValue);
 
-    const identityField = resource.model === "contact" ? "email" : resource.model === "articleCategory" ? "nameEn" : resource.model === "article" || resource.model === "award" ? "titleEn" : "title";
+    const identityField = isPerson ? "email" : resource.model === "articleCategory" ? "nameEn" : resource.model === "article" || resource.model === "award" ? "titleEn" : "title";
     assert.equal(patch.body[identityField], data[identityField]);
     assert.equal(patch.body[resource.date], data[resource.date]);
 
@@ -117,13 +119,35 @@ test("pagination, search, sorting, and summary cover all collections", async () 
   const page = await agent.get("/api/books?page=2&pageSize=1&sortBy=title&order=asc").expect(200);
   assert.equal(page.body.data[0].title, "Beta"); assert.equal(page.body.pagination.totalPages, 3);
   const search = await agent.get("/api/books?search=ALPHA").expect(200); assert.equal(search.body.pagination.total, 1);
-  const summary = await agent.get("/api/summary").expect(200); assert.equal(summary.body.books, 3); assert.equal(Object.keys(summary.body).length, 9);
+  const summary = await agent.get("/api/summary").expect(200); assert.equal(summary.body.books, 3); assert.equal(Object.keys(summary.body).length, resources.length);
 });
 
 test("Contact Us allows server-created date and keeps description plain", async () => {
   const { agent } = await authenticatedApp(); const { createdOn, ...body } = contact;
   const result = await agent.post("/api/contacts").send({ ...body, description: "<b>Literal message</b>" }).expect(201);
   assert.ok(result.body.createdOn); assert.equal(result.body.description, "<b>Literal message</b>");
+});
+
+test("Join our Planet stores the form a request came from and still accepts requests without it", async () => {
+  const { agent, app } = await authenticatedApp(); const { createdOn, ...body } = contact;
+  await request(app).post("/api/join-planet").send({ ...body, source: "Community Hub" }).expect(201);
+  await request(app).post("/api/join-planet").send(body).expect(201);
+  await request(app).post("/api/join-planet").send({ ...body, source: "x".repeat(81) }).expect(400);
+  const filter = encodeURIComponent(JSON.stringify({ source: "Community Hub" }));
+  assert.equal((await agent.get(`/api/join-planet?filter=${filter}`).expect(200)).body.pagination.total, 1);
+});
+
+test("newsletter subscription is public, private to list, and does not reveal existing addresses", async () => {
+  const database = memoryDatabase(); const { agent, app } = await authenticatedApp(database);
+  const first = await request(app).post("/api/subscribers").send({ email: " Reader@Example.com ", language: "ar" }).expect(201);
+  const list = await agent.get("/api/subscribers").expect(200);
+  assert.equal(list.body.data[0].email, "reader@example.com"); assert.equal(list.body.data[0].language, "ar");
+  database.subscriber.create = async () => { throw Object.assign(new Error("Unique"), { code: "P2002" }); };
+  const again = await request(app).post("/api/subscribers").send({ email: "reader@example.com", language: "en" }).expect(201);
+  assert.deepEqual(again.body, first.body);
+  for (const invalid of [{ email: "nope", language: "en" }, { email: "a@example.com", language: "fr" }, { language: "en" }]) await request(app).post("/api/subscribers").send(invalid).expect(400);
+  await request(app).get("/api/subscribers").expect(401);
+  await request(app).delete("/api/subscribers/1").set("X-CMS-Request", "1").expect(401);
 });
 
 test("Swagger redirect, OpenAPI contract, health and unavailable database", async () => {

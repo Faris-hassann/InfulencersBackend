@@ -14,7 +14,7 @@ test("passwords use salted scrypt hashes and constant-time verification", async 
 test("all CMS collections and methods require authentication", async () => {
   const app = createApp(memoryDatabase());
   for (const resource of resources) {
-    if (resource.model === "contact") {
+    if (["contact", "joinPlanet", "subscriber"].includes(resource.model)) {
       await request(app).get(`/api/${resource.slug}`).expect(401);
       await request(app).get(`/api/${resource.slug}/1`).expect(401);
     } else {

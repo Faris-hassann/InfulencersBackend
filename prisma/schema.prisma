@@ -121,9 +121,19 @@ model JoinPlanet {
   descriptionAr String? @db.Text
   email String @db.VarChar(254)
   phoneNumber String @db.VarChar(32)
+  source String? @db.VarChar(80)
   createdOn DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdOn, id])
   @@map("join_planet")
+}
+
+model Subscriber {
+  id Int @id @default(autoincrement())
+  email String @unique @db.VarChar(254)
+  language String @default("en") @db.VarChar(2)
+  createdOn DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdOn, id])
+  @@map("subscribers")
 }
 
 model ArticleCategory {
