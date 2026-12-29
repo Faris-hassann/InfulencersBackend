@@ -173,3 +173,42 @@ model Award {
   @@index([publishedOn, id])
   @@map("awards")
 }
+
+model Hub {
+  id Int @id @default(autoincrement())
+  slug String @unique @db.VarChar(40)
+  titleEn String @db.VarChar(250)
+  titleAr String @db.VarChar(250)
+  position Int @default(0)
+  content Json
+  updatedOn DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  @@map("hubs")
+}
+
+model HubProgram {
+  id Int @id @default(autoincrement())
+  kind String @db.VarChar(20)
+  slug String @db.VarChar(120)
+  titleEn String @db.VarChar(250)
+  titleAr String @db.VarChar(250)
+  position Int @default(0)
+  content Json
+  createdOn DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([kind, slug])
+  @@index([createdOn, id])
+  @@map("hub_programs")
+}
+
+model SiteAlert {
+  id Int @id @default(1)
+  enabled Boolean @default(false)
+  titleEn String @db.VarChar(150)
+  titleAr String @db.VarChar(150)
+  messageEn String @db.Text
+  messageAr String @db.Text
+  buttonEn String? @db.VarChar(60)
+  buttonAr String? @db.VarChar(60)
+  buttonUrl String? @db.VarChar(2048)
+  updatedOn DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  @@map("site_alert")
+}

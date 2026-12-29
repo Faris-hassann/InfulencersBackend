@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import request from "supertest";
 import { createApp } from "../src/application.js";
 import { resources } from "../src/resources.js";
+import { readFile } from "node:fs/promises";
 import { memoryDatabase, authenticatedApp } from "./fixtures.js";
 
 const content = { title: "A useful idea", titleAr: "فكرة مفيدة", description: "<p>A <strong>formatted</strong> description.</p>", descriptionAr: "<p>وصف منسق</p>", imageUrl: "https://example.com/cover.jpg", youtubeUrl: "https://www.youtube.com/watch?v=example", publishedOn: "2026-10-14T12:00:00.000Z" };
@@ -10,6 +11,21 @@ const contact = { firstName: "Sara", firstNameAr: "سارة", lastName: "Ali", l
 const articleCategory = { nameEn: "Innovation", nameAr: "ابتكار", imageUrl: "https://example.com/category.jpg", createdOn: "2026-10-14T12:00:00.000Z" };
 const article = { titleEn: "The Future of AI", titleAr: "مستقبل الذكاء الاصطناعي", descriptionEn: "<p>An article about AI</p>", descriptionAr: "<p>مقال عن الذكاء الاصطناعي</p>", imageUrls: ["https://example.com/ai.jpg"], publishedOn: "2026-10-14T12:00:00.000Z" };
 const award = { titleEn: "Excellence 2026", titleAr: "التميز 2026", descriptionEn: "<p>Annual excellence award</p>", descriptionAr: "<p>جائزة التميز السنوية</p>", imageUrls: ["https://example.com/trophy.jpg"], publishedOn: "2026-10-14T12:00:00.000Z" };
+
+// The records the migration adds, so its data is checked against the API rules.
+const migration = await readFile(new URL("../prisma/migrations/20261229120000_add_hubs_programs_site_alert/migration.sql", import.meta.url), "utf8");
+function seeded(table: string) {
+  return [...migration.matchAll(new RegExp(`^INSERT INTO "${table}" \\(([^)]*)\\) VALUES \\((.*)\\);$`, "gm"))].map(([, columns, values]) => {
+    const cells = [...values!.matchAll(/'((?:[^']|'')*)'(::jsonb)?|(\d+)/g)].map(([, text, isJson, number]) => {
+      if (number) return Number(number);
+      const value = text!.replaceAll("''", "'");
+      return isJson ? JSON.parse(value) : value;
+    });
+    return Object.fromEntries(columns!.split(", ").map((column, index) => [column.replaceAll('"', ""), cells[index]])) as Record<string, any>;
+  });
+}
+const seededHubs = seeded("hubs");
+const seededPrograms = seeded("hub_programs");
 
 function sampleForResource(slug: string) {
   if (slug === "contacts") return contact;
@@ -27,7 +43,7 @@ test("named Helmet middleware preserves the full security header set", async () 
   assert.equal(response.headers["x-powered-by"], undefined);
 });
 
-for (const resource of resources.filter(item => item.model !== "subscriber")) {
+for (const resource of resources.filter(item => !["subscriber", "hub", "hubProgram"].includes(item.model))) {
   const isPerson = resource.model === "contact" || resource.model === "joinPlanet";
   test(`${resource.name}: create, list, view, PUT, PATCH, delete`, async () => {
     const { agent } = await authenticatedApp();
@@ -78,6 +94,61 @@ for (const resource of resources.filter(item => item.model !== "subscriber")) {
     await agent.delete(`${path}/${id}`).expect(404);
   });
 }
+
+test("hubs: the five seeded pages are public, editable by an admin, and cannot be added or removed", async () => {
+  const database = memoryDatabase(); const { agent, app } = await authenticatedApp(database);
+  assert.equal(seededHubs.length, 5);
+  for (const hub of seededHubs) await database.hub.create({ data: hub });
+  const list = await request(app).get("/api/hubs?sortBy=position&order=asc").expect(200);
+  assert.deepEqual(list.body.data.map((hub: any) => hub.slug), ["educational-hub", "knowledge-hub", "consultation-hub", "stardom-hub", "community-hub"]);
+  for (const { slug, ...hub } of seededHubs) {
+    const id = list.body.data.find((item: any) => item.slug === slug).id;
+    const saved = await agent.put(`/api/hubs/${id}`).send(hub).expect(200);
+    assert.deepEqual(saved.body.content, hub.content);
+    assert.equal(saved.body.slug, slug);
+  }
+  const { slug, ...hub } = seededHubs[0]!;
+  const reject = (content: object) => agent.patch("/api/hubs/1").send({ content: { ...hub.content, ...content } }).expect(400);
+  await reject({ tagline: { en: "Only English", ar: "" } });
+  await reject({ headline: { en: "Only English", ar: "" } });
+  await reject({ image: "javascript:alert(1)" });
+  await reject({ image: "//evil.test/a.png" });
+  await reject({ unknown: true });
+  await agent.patch("/api/hubs/1").send({ slug: "renamed" }).expect(400);
+  await agent.post("/api/hubs").send(hub).expect(404);
+  await agent.delete("/api/hubs/1").expect(404);
+  await request(app).put("/api/hubs/1").set("X-CMS-Request", "1").send(hub).expect(401);
+});
+
+test("courses and research: every seeded record can be created, edited and deleted", async () => {
+  const { agent, app } = await authenticatedApp();
+  assert.equal(seededPrograms.length, 6);
+  for (const program of seededPrograms) {
+    const { body } = await agent.post("/api/hub-programs").send(program).expect(201);
+    assert.deepEqual(body.content, program.content);
+  }
+  assert.equal((await request(app).get("/api/hub-programs").expect(200)).body.pagination.total, 6);
+  const [program] = seededPrograms;
+  await agent.patch("/api/hub-programs/1").send({ titleEn: "New title" }).expect(200);
+  for (const invalid of [{ slug: "Not A Slug" }, { kind: "event" }, { content: { ...program!.content, images: [] } }]) await agent.patch("/api/hub-programs/1").send(invalid).expect(400);
+  await request(app).post("/api/hub-programs").set("X-CMS-Request", "1").send(program).expect(401);
+  await agent.delete("/api/hub-programs/1").expect(204);
+});
+
+test("website alert: one record, admin only, public only while it is on", async () => {
+  const { agent, app } = await authenticatedApp();
+  const alert = { enabled: false, titleEn: "Book fair", titleAr: "معرض الكتاب", messageEn: "Meet us there.", messageAr: "نلتقي هناك.", buttonEn: "Details", buttonAr: "التفاصيل", buttonUrl: "/events/" };
+  assert.equal((await request(app).get("/api/site-alert/current").expect(200)).body.alert, null);
+  await agent.put("/api/site-alert").send(alert).expect(200);
+  assert.equal((await request(app).get("/api/site-alert/current").expect(200)).body.alert, null);
+  assert.equal((await agent.get("/api/site-alert").expect(200)).body.alert.titleEn, "Book fair");
+  await agent.put("/api/site-alert").send({ ...alert, enabled: true, titleEn: "Second", buttonEn: "", buttonAr: null, buttonUrl: "" }).expect(200);
+  const { body } = await request(app).get("/api/site-alert/current").expect(200);
+  assert.equal(body.alert.titleEn, "Second"); assert.equal(body.alert.buttonUrl, null); assert.equal(body.alert.id, 1);
+  for (const invalid of [{ titleAr: "" }, { buttonUrl: "javascript:alert(1)" }, { buttonAr: "" }, { extra: 1 }]) await agent.put("/api/site-alert").send({ ...alert, ...invalid }).expect(400);
+  await request(app).get("/api/site-alert").expect(401);
+  await request(app).put("/api/site-alert").set("X-CMS-Request", "1").send(alert).expect(401);
+});
 
 test("youtubeUrl is optional in content models", async () => {
   const { agent } = await authenticatedApp();

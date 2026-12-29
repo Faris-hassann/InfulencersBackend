@@ -19,7 +19,8 @@ test("all CMS collections and methods require authentication", async () => {
       await request(app).get(`/api/${resource.slug}/1`).expect(401);
     } else {
       await request(app).get(`/api/${resource.slug}`).expect(200);
-      for (const method of ["post", "put", "patch", "delete"] as const) {
+      // Hubs are fixed pages, so they have no create or delete endpoint.
+      for (const method of resource.model === "hub" ? ["put", "patch"] as const : ["post", "put", "patch", "delete"] as const) {
         await request(app)[method](`/api/${resource.slug}${method === "post" ? "" : "/1"}`).set("X-CMS-Request", "1").send({}).expect(401);
       }
     }

@@ -22,6 +22,11 @@ export function memoryDatabase(): Database {
     findUnique: async ({ where }) => { const session = sessions.get(where.tokenHash); return session ? { ...session, admin: admins.get(session.adminId) } : null; },
     deleteMany: async ({ where }) => { let count = 0; for (const [key, session] of sessions) { const match = (condition: any) => (condition.tokenHash && key === condition.tokenHash) || (condition.expiresOn && session.expiresOn <= condition.expiresOn.lte); if (match(where) || where.OR?.some(match)) { sessions.delete(key); count++; } } return { count }; },
   };
+  let alert: any = null;
+  database.siteAlert = {
+    findUnique: async () => alert,
+    upsert: async ({ create, update }) => { alert = { ...(alert ? { ...alert, ...update } : create), updatedOn: new Date() }; return alert; },
+  };
   for (const resource of resources) {
     const records = new Map<number, any>(); let nextId = 1;
     const missing = () => Object.assign(new Error("Not found"), { code: "P2025" });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
+import { hubContentSchema, isSiteLink, programContentSchema } from "./hub-content.js";
 
 export function cleanRichText(value: string) {
   return sanitizeHtml(value, {
@@ -118,6 +119,44 @@ export const awardFields = {
   publishedOn: date,
 };
 
+const position = z.number().int().min(0).max(10000);
+
+// The five hubs are fixed website pages, so their slug cannot be edited.
+export const hubFields = {
+  titleEn: text(250),
+  titleAr: text(250),
+  position,
+  content: hubContentSchema,
+};
+
+export const hubProgramFields = {
+  kind: z.enum(["courses", "research"]),
+  slug: text(120).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and hyphens"),
+  titleEn: text(250),
+  titleAr: text(250),
+  position,
+  content: programContentSchema,
+  createdOn: date,
+};
+
+const optionalPlain = (max: number) => z.string().trim().max(max).nullable().default(null).transform(value => value || null);
+
+/** The one pop-up message of the website. */
+export const siteAlertSchema = z.strictObject({
+  enabled: z.boolean(),
+  titleEn: text(150),
+  titleAr: text(150),
+  messageEn: text(2000),
+  messageAr: text(2000),
+  buttonEn: optionalPlain(60),
+  buttonAr: optionalPlain(60),
+  buttonUrl: optionalPlain(2048).refine(value => value === null || isSiteLink(value), "Enter a website path that starts with / or an HTTP(S) URL"),
+}).superRefine((value, ctx) => {
+  const button = ["buttonEn", "buttonAr", "buttonUrl"] as const;
+  if (!button.some(key => value[key])) return;
+  for (const key of button) if (!value[key]) ctx.addIssue({ code: "custom", path: [key], message: "Fill in both button labels and the link, or leave all three empty" });
+});
+
 export function getFieldsForModel(model: string): Record<string, z.ZodTypeAny> {
   if (model === "contact") return contactFields;
   if (model === "joinPlanet") return joinPlanetFields;
@@ -125,6 +164,8 @@ export function getFieldsForModel(model: string): Record<string, z.ZodTypeAny> {
   if (model === "articleCategory") return articleCategoryFields;
   if (model === "article") return articleFields;
   if (model === "award") return awardFields;
+  if (model === "hub") return hubFields;
+  if (model === "hubProgram") return hubProgramFields;
   return contentFields;
 }
 
@@ -138,7 +179,7 @@ export function bodySchema(modelOrContact: string | boolean, method: "POST" | "P
   }
 
   if (method === "POST") {
-    if (model === "contact" || model === "joinPlanet" || model === "subscriber" || model === "articleCategory") {
+    if (model === "contact" || model === "joinPlanet" || model === "subscriber" || model === "articleCategory" || model === "hubProgram") {
       return z.strictObject({ ...fields, createdOn: date.optional() });
     }
     if (model === "article" || model === "award") {

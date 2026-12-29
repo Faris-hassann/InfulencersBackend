@@ -54,7 +54,25 @@ const award = {
   publishedOn: { type: "string", format: "date-time" },
 };
 
+const hub = {
+  titleEn: string(250),
+  titleAr: string(250),
+  position: { type: "integer", minimum: 0 },
+  content: { type: "object", description: "All copy, images and lists of the hub page, in English and Arabic" },
+};
+const hubProgram = {
+  kind: { type: "string", enum: ["courses", "research"] },
+  slug: string(120),
+  titleEn: string(250),
+  titleAr: string(250),
+  position: { type: "integer", minimum: 0 },
+  content: { type: "object", description: "All copy, photos and media coverage of the course or study" },
+  createdOn: { type: "string", format: "date-time" },
+};
+
 function getPropertiesForModel(model: string): Record<string, unknown> {
+  if (model === "hub") return hub;
+  if (model === "hubProgram") return hubProgram;
   if (model === "contact") return contact;
   if (model === "joinPlanet") return joinPlanet;
   if (model === "subscriber") return subscriber;
@@ -65,6 +83,8 @@ function getPropertiesForModel(model: string): Record<string, unknown> {
 }
 
 function getSortEnumForModel(model: string): string[] {
+  if (model === "hub") return ["id", "titleEn", "titleAr", "position", "updatedOn"];
+  if (model === "hubProgram") return ["id", "titleEn", "titleAr", "kind", "position", "createdOn"];
   if (model === "contact") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
   if (model === "joinPlanet") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "source", "createdOn"];
   if (model === "subscriber") return ["id", "email", "language", "createdOn"];
@@ -125,17 +145,30 @@ for (const resource of resources) {
         ...errors,
       },
     },
-    post: { tags: [resource.name], summary: `Create ${resource.schema}`, requestBody: body(`${resource.schema}Create`), responses: { 201: resource.model === "subscriber" ? { description: "Subscribed", content: json({ type: "object", properties: { message: { type: "string" } } }) } : itemResponse, ...errors } },
+    ...(resource.model !== "hub" && { post: { tags: [resource.name], summary: `Create ${resource.schema}`, requestBody: body(`${resource.schema}Create`), responses: { 201: resource.model === "subscriber" ? { description: "Subscribed", content: json({ type: "object", properties: { message: { type: "string" } } }) } : itemResponse, ...errors } } }),
   };
   paths[`/api/${resource.slug}/{id}`] = {
     parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }],
     get: { tags: [resource.name], summary: `View ${resource.schema}`, responses: { 200: itemResponse, ...errors } },
     put: { tags: [resource.name], summary: "Replace all editable fields", requestBody: body(`${resource.schema}Replace`), responses: { 200: itemResponse, ...errors } },
     patch: { tags: [resource.name], summary: "Update only supplied fields", requestBody: body(`${resource.schema}Patch`), responses: { 200: itemResponse, ...errors } },
-    delete: { tags: [resource.name], summary: `Delete ${resource.schema}`, responses: { 204: { description: "Deleted" }, ...errors } },
+    ...(resource.model !== "hub" && { delete: { tags: [resource.name], summary: `Delete ${resource.schema}`, responses: { 204: { description: "Deleted" }, ...errors } } }),
   };
 }
 
+const siteAlert = {
+  enabled: { type: "boolean" },
+  titleEn: string(150), titleAr: string(150), messageEn: string(2000), messageAr: string(2000),
+  buttonEn: { type: "string", maxLength: 60, nullable: true }, buttonAr: { type: "string", maxLength: 60, nullable: true }, buttonUrl: { type: "string", maxLength: 2048, nullable: true },
+};
+schemas.SiteAlertInput = { type: "object", additionalProperties: false, required: ["enabled", "titleEn", "titleAr", "messageEn", "messageAr"], properties: siteAlert };
+schemas.SiteAlert = { type: "object", nullable: true, properties: { id: { type: "integer" }, ...siteAlert, updatedOn: { type: "string", format: "date-time" } } };
+const alertResponse = { description: "The alert, or null", content: json({ type: "object", properties: { alert: ref("SiteAlert") } }) };
+paths["/api/site-alert/current"] = { get: { security: [], tags: ["Website alert"], summary: "Alert shown to visitors, or null when it is off", responses: { 200: alertResponse, ...errors } } };
+paths["/api/site-alert"] = {
+  get: { tags: ["Website alert"], summary: "View the alert, including while it is off", responses: { 200: alertResponse, ...errors } },
+  put: { tags: ["Website alert"], summary: "Save the one website alert", requestBody: { required: true, content: json(ref("SiteAlertInput")) }, responses: { 200: alertResponse, ...errors } },
+};
 paths["/api/summary"] = { get: { tags: ["Overview"], summary: "Record totals for all sections", responses: { 200: { description: "Totals", content: json({ type: "object", properties: Object.fromEntries(resources.map(r => [r.slug, { type: "integer" }])) }) }, ...errors } } };
 paths["/health"] = { get: { security: [], tags: ["Overview"], summary: "Database readiness", responses: { 200: { description: "Database connected" }, 503: { description: "Database unavailable" } } } };
 schemas.AdminUser = { type: "object", properties: { id: { type: "integer" }, email: { type: "string", format: "email" }, role: { type: "string", enum: ["admin"] } } };
@@ -153,7 +186,7 @@ export const openapi = {
   },
   servers: [{ url: "/" }],
   security: [{ adminSession: [] }],
-  tags: [{ name: "Authentication" }, { name: "Overview" }, ...resources.map(r => ({ name: r.name }))],
+  tags: [{ name: "Authentication" }, { name: "Overview" }, { name: "Website alert" }, ...resources.map(r => ({ name: r.name }))],
   paths,
   components: {
     schemas,

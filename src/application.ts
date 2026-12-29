@@ -5,7 +5,7 @@ import { crossOriginOpenerPolicy, crossOriginResourcePolicy, originAgentCluster,
 import swaggerUi from "swagger-ui-express";
 import { ZodError } from "zod";
 import { resources } from "./resources.js";
-import { bodySchema, idSchema, querySchema } from "./validation.js";
+import { bodySchema, idSchema, querySchema, siteAlertSchema } from "./validation.js";
 import { openapi } from "./openapi.js";
 import { createAuth, type AuthDatabase } from "./auth.js";
 import { affectsSite, requestSiteRebuild } from "./site-rebuild.js";
@@ -19,7 +19,7 @@ export interface Delegate {
   update(args: any): Promise<any>;
   delete(args: any): Promise<any>;
 }
-export type Database = Record<(typeof resources)[number]["model"], Delegate> & AuthDatabase & { $queryRawUnsafe(query: string): Promise<unknown> };
+export type Database = Record<(typeof resources)[number]["model"], Delegate> & AuthDatabase & { siteAlert: Pick<Delegate, "findUnique"> & { upsert(args: any): Promise<any> } } & { $queryRawUnsafe(query: string): Promise<unknown> };
 
 function getAllowedSort(model: string): string[] {
   if (model === "contact") return ["id", "firstName", "firstNameAr", "lastName", "lastNameAr", "email", "createdOn"];
@@ -28,6 +28,8 @@ function getAllowedSort(model: string): string[] {
   if (model === "articleCategory") return ["id", "nameEn", "nameAr", "createdOn"];
   if (model === "article") return ["id", "titleEn", "titleAr", "publishedOn", "articleCategoryId"];
   if (model === "award") return ["id", "titleEn", "titleAr", "publishedOn"];
+  if (model === "hub") return ["id", "titleEn", "titleAr", "position", "updatedOn"];
+  if (model === "hubProgram") return ["id", "titleEn", "titleAr", "kind", "position", "createdOn"];
   return ["id", "title", "titleAr", "publishedOn"];
 }
 
@@ -37,6 +39,8 @@ function getSearchFields(model: string): string[] {
   if (model === "subscriber") return ["email"];
   if (model === "articleCategory") return ["nameEn", "nameAr"];
   if (model === "article" || model === "award") return ["titleEn", "titleAr", "descriptionEn", "descriptionAr"];
+  if (model === "hub") return ["titleEn", "titleAr", "slug"];
+  if (model === "hubProgram") return ["titleEn", "titleAr", "slug", "kind"];
   return ["title", "titleAr", "description", "descriptionAr"];
 }
 
@@ -87,12 +91,26 @@ export function createApp(db: Database) {
     const totals = await Promise.all(resources.map(async resource => [resource.slug, await db[resource.model].count()]));
     res.json(Object.fromEntries(totals));
   });
+  // The website has one pop-up message, kept in a single row.
+  app.get("/api/site-alert/current", async (_req: Request, res: Response) => {
+    const alert = await db.siteAlert.findUnique({ where: { id: 1 } });
+    res.json({ alert: alert?.enabled ? alert : null });
+  });
+  app.get("/api/site-alert", ...adminGuard, async (_req: Request, res: Response) => {
+    res.json({ alert: await db.siteAlert.findUnique({ where: { id: 1 } }) });
+  });
+  app.put("/api/site-alert", ...adminGuard, async (req: Request, res: Response) => {
+    const data = siteAlertSchema.parse(req.body);
+    res.json({ alert: await db.siteAlert.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data }) });
+  });
   for (const resource of resources) {
     const route = `/api/${resource.slug}`;
     const delegate = db[resource.model];
     const allowed = getAllowedSort(resource.model);
     const searchFields = getSearchFields(resource.model);
 
+    // The website has exactly five hub pages: they are edited, never added or removed.
+    const isFixed = resource.model === "hub";
     const isInquiry = ["contact", "joinPlanet", "subscriber"].includes(resource.model);
     // Article/news changes need a website rebuild so their static pages exist.
     const rebuildSite = (action: string) => affectsSite(resource.model) ? requestSiteRebuild(`${action} ${resource.slug}`) : Promise.resolve();
@@ -132,7 +150,7 @@ export function createApp(db: Database) {
 
     // POST /api/contacts, /api/join-planet and /api/subscribers are public (website forms); other creations require admin
     const createGuards: RequestHandler[] = isInquiry ? [] : adminGuard;
-    app.post(route, ...createGuards, async (req: Request, res: Response) => {
+    if (!isFixed) app.post(route, ...createGuards, async (req: Request, res: Response) => {
       const data = bodySchema(resource.model, "POST").parse(req.body);
       if (resource.model === "subscriber") {
         // Public form: answer the same way whether or not the address is already
@@ -174,7 +192,7 @@ export function createApp(db: Database) {
       });
     }
 
-    app.delete(`${route}/:id`, ...adminGuard, async (req: Request, res: Response) => {
+    if (!isFixed) app.delete(`${route}/:id`, ...adminGuard, async (req: Request, res: Response) => {
       await delegate.delete({ where: { id: idSchema.parse(req.params.id) } });
       await rebuildSite("delete");
       res.status(204).end();

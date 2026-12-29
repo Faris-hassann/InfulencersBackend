@@ -79,3 +79,11 @@ All `public/**` assets are explicitly included in the function package. Express 
 The build bundles the validation module and its sanitizer dependencies into `dist/validation.js`. `sanitize-html` uses CommonJS to load the ESM-only `htmlparser2` 12; bundling removes that runtime module boundary so startup works even when the serverless runtime disables `require(ESM)`. The current sanitizer and parser security fixes are preserved. After building, `npm run test:runtime` checks the actual deployment entry point with `--no-experimental-require-module`, including the root redirect, Swagger HTML/assets, OpenAPI, and rich-text sanitization, without connecting to a database.
 
 Swagger uses the checked-in Vercel favicon at `public/favicon.ico`, downloaded from https://vercel.com/favicon.ico. Vercel serves it as a static asset; Express also serves it for local development and as a function fallback. `/favicon.png` redirects to `/favicon.ico`. The icon is explicitly included in the function package, and the runtime check covers both favicon paths.
+
+## Hubs, courses and the website alert
+
+`/api/hubs` holds the five hub pages of the website. They are fixed pages, so there is no POST or DELETE. `/api/hub-programs` holds the Educational Hub's courses and research. Both keep their bilingual copy in a `content` JSON column that `src/hub-content.ts` validates; the migration `20261229120000_add_hubs_programs_site_alert` adds the copy the website had at that time.
+
+`/api/site-alert` (GET and PUT, administrators only) is the one pop-up message of the website. The public `/api/site-alert/current` returns it only while it is on.
+
+Set `SITE_REBUILD_HOOK_URL` to the website's deploy hook so that its static pages are rebuilt after a change.
