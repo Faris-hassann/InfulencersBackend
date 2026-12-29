@@ -21,6 +21,15 @@ const short = (max: number) => z.string().trim().max(max);
 export const hubIcons = ["book", "briefcase", "calendar", "report", "graduation", "handshake", "messages", "mic", "news", "shield", "sparkles", "star", "users"] as const;
 export const articleTopicIds = ["influencer-industry", "ai-future", "cybersecurity", "marketing-economy", "ethics-regulations", "social-impact", "research-publications"] as const;
 
+/**
+ * The cards of each hub: every kind belongs to one hub, and each record is a card
+ * with an image plus its own page at /{hub}/{kind}/{slug}/.
+ */
+export const hubCardKinds = ["courses", "research", "consultations", "reports", "stories", "events"] as const;
+
+// `consultations`, `stories` and `reports` became records in `hub_programs`
+// (migration 20261230100000). The lists stay valid here only so older pages and
+// records keep working; the website and the dashboard no longer show them.
 export const hubContentSchema = z.strictObject({
   tagline: both(500),
   description: both(5000),
@@ -42,8 +51,8 @@ export const hubContentSchema = z.strictObject({
 });
 
 export const programContentSchema = z.strictObject({
-  badge: both(150),
-  date: both(100),
+  badge: optionalBoth(150),
+  date: optionalBoth(100),
   seoTitle: both(150),
   summary: both(1000),
   facts: z.array(z.strictObject({ label: both(150), value: both(1000) })).max(20),
@@ -56,4 +65,9 @@ export const programContentSchema = z.strictObject({
   coverage: z.array(z.strictObject({ title: both(500), source: both(300), href: optionalLink, newsId: z.number().int().positive().max(2147483647).nullable() })).max(40),
   /** Publisher's page of a study; null for courses and unpublished research. */
   paper: z.strictObject({ href: link, doi: short(200), journal: short(300), published: z.iso.date(), volume: short(40), issue: short(40), pages: short(40), issn: short(40) }).nullable(),
+  /** Opens this page instead of a details page, for a report the website already has. */
+  link: optionalLink.optional(),
+  /** Category and publication date in the Knowledge Hub archive; used by reports. */
+  topic: z.enum(articleTopicIds).optional(),
+  publishedOn: z.union([z.literal(""), z.iso.date()]).optional(),
 });

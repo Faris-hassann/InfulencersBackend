@@ -1,6 +1,6 @@
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
-import { hubContentSchema, isSiteLink, programContentSchema } from "./hub-content.js";
+import { hubCardKinds, hubContentSchema, isSiteLink, programContentSchema } from "./hub-content.js";
 
 export function cleanRichText(value: string) {
   return sanitizeHtml(value, {
@@ -130,7 +130,7 @@ export const hubFields = {
 };
 
 export const hubProgramFields = {
-  kind: z.enum(["courses", "research"]),
+  kind: z.enum(hubCardKinds),
   slug: text(120).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and hyphens"),
   titleEn: text(250),
   titleAr: text(250),

@@ -1,3 +1,4 @@
+import { hubCardKinds } from "./hub-content.js";
 import { resources } from "./resources.js";
 
 const string = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
@@ -61,12 +62,12 @@ const hub = {
   content: { type: "object", description: "All copy, images and lists of the hub page, in English and Arabic" },
 };
 const hubProgram = {
-  kind: { type: "string", enum: ["courses", "research"] },
+  kind: { type: "string", enum: [...hubCardKinds] },
   slug: string(120),
   titleEn: string(250),
   titleAr: string(250),
   position: { type: "integer", minimum: 0 },
-  content: { type: "object", description: "All copy, photos and media coverage of the course or study" },
+  content: { type: "object", description: "All copy, photos and media coverage of the card and its page" },
   createdOn: { type: "string", format: "date-time" },
 };
 

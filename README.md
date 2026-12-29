@@ -82,7 +82,7 @@ Swagger uses the checked-in Vercel favicon at `public/favicon.ico`, downloaded f
 
 ## Hubs, courses and the website alert
 
-`/api/hubs` holds the five hub pages of the website. They are fixed pages, so there is no POST or DELETE. `/api/hub-programs` holds the Educational Hub's courses and research. Both keep their bilingual copy in a `content` JSON column that `src/hub-content.ts` validates; the migration `20261229120000_add_hubs_programs_site_alert` adds the copy the website had at that time.
+`/api/hubs` holds the five hub pages of the website. They are fixed pages, so there is no POST or DELETE. `/api/hub-programs` holds the hub cards, each with its own page on the website: `courses` and `research` (Educational Hub), `consultations` (Consultation Hub), `reports` (Knowledge Hub), `stories` (Stardom Hub) and `events` (Community Hub). Both keep their bilingual copy in a `content` JSON column that `src/hub-content.ts` validates; the migration `20261229120000_add_hubs_programs_site_alert` adds the copy the website had at that time.
 
 `/api/site-alert` (GET and PUT, administrators only) is the one pop-up message of the website. The public `/api/site-alert/current` returns it only while it is on.
 

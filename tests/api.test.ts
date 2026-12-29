@@ -135,6 +135,15 @@ test("courses and research: every seeded record can be created, edited and delet
   await agent.delete("/api/hub-programs/1").expect(204);
 });
 
+test("hub cards: every hub has its own kind, and a card can open an existing page", async () => {
+  const { agent } = await authenticatedApp();
+  const { slug, content, ...program } = seededPrograms[0]!;
+  for (const kind of ["consultations", "reports", "stories", "events"]) await agent.post("/api/hub-programs").send({ ...program, content, kind, slug }).expect(201);
+  const send = (extra: object) => agent.patch("/api/hub-programs/1").send({ content: { ...content, ...extra } });
+  await send({ link: "/code-of-conduct/", topic: "ethics-regulations", publishedOn: "2026-12-25", date: { en: "", ar: "" }, badge: { en: "", ar: "" } }).expect(200);
+  for (const invalid of [{ link: "javascript:alert(1)" }, { topic: "other" }, { publishedOn: "soon" }, { date: { en: "May", ar: "" } }]) await send(invalid).expect(400);
+});
+
 test("website alert: one record, admin only, public only while it is on", async () => {
   const { agent, app } = await authenticatedApp();
   const alert = { enabled: false, titleEn: "Book fair", titleAr: "معرض الكتاب", messageEn: "Meet us there.", messageAr: "نلتقي هناك.", buttonEn: "Details", buttonAr: "التفاصيل", buttonUrl: "/events/" };
